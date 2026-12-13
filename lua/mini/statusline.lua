@@ -163,7 +163,7 @@ MiniStatusline.config = {
   },
 
   -- Whether to use icons by default
-  use_icons = true,
+  use_icons = false,
 }
 --minidoc_afterlines_end
 
@@ -336,26 +336,6 @@ MiniStatusline.section_diagnostics = function(args)
   return icon .. table.concat(t, '')
 end
 
---- Section for attached LSP servers
----
---- Shows number of LSP servers (each as separate "+" character) attached to
---- current buffer or nothing if none is attached.
---- Nothing is shown if window width is lower than `args.trunc_width`.
----
----@param args __statusline_args Use `args.icon` to supply your own icon.
----
----@return __statusline_section
-MiniStatusline.section_lsp = function(args)
-  if MiniStatusline.is_truncated(args.trunc_width) then return '' end
-
-  local attached = H.attached_lsp[vim.api.nvim_get_current_buf()] or ''
-  if attached == '' then return '' end
-
-  local use_icons = H.use_icons or H.get_config().use_icons
-  local icon = args.icon or (use_icons and '󰰎' or 'LSP')
-  return icon .. ' ' .. attached
-end
-
 --- Section for file name
 ---
 --- Show full file name or relative in short output.
@@ -423,11 +403,7 @@ end
 ---
 ---@return __statusline_section
 MiniStatusline.section_location = function(args)
-  -- Use virtual column number to allow update when past last column
-  if MiniStatusline.is_truncated(args.trunc_width) then return '%l│%2v' end
-
-  -- Use `virtcol()` to correctly handle multi-byte characters
-  return '%l|%L│%2v|%-2{virtcol("$") - 1}'
+	return "%2l:%-2v"
 end
 
 --- Section for current search count
@@ -474,9 +450,6 @@ H.diagnostic_levels = {
 -- Diagnostic counts per buffer id
 H.diagnostic_counts = {}
 
--- String representation of attached LSP clients per buffer id
-H.attached_lsp = {}
-
 -- Helper functionality =======================================================
 -- Settings -------------------------------------------------------------------
 H.setup_config = function(config)
@@ -507,17 +480,6 @@ H.create_autocommands = function()
     vim.api.nvim_create_autocmd(event, { group = gr, pattern = pattern, callback = callback, desc = desc })
   end
 
-  -- Use `schedule_wrap()` because at `LspDetach` server is still present
-  local track_lsp = vim.schedule_wrap(function(data)
-    if not vim.api.nvim_buf_is_valid(data.buf) then
-      H.attached_lsp[data.buf] = nil
-      return
-    end
-    H.attached_lsp[data.buf] = string.rep('+', #vim.lsp.get_clients({ bufnr = data.buf }))
-    vim.cmd('redrawstatus')
-  end)
-  au({ 'LspAttach', 'LspDetach' }, '*', track_lsp, 'Track LSP clients')
-
   -- Use `schedule_wrap()` because `redrawstatus` might error on `:bwipeout`
   -- See: https://github.com/neovim/neovim/issues/32349
   local track_diagnostics = vim.schedule_wrap(function(data)
@@ -535,18 +497,6 @@ H.create_default_hl = function()
     data.default = true
     vim.api.nvim_set_hl(0, name, data)
   end
-
-  set_default_hl('MiniStatuslineModeNormal',  { link = 'Cursor' })
-  set_default_hl('MiniStatuslineModeInsert',  { link = 'DiffChange' })
-  set_default_hl('MiniStatuslineModeVisual',  { link = 'DiffAdd' })
-  set_default_hl('MiniStatuslineModeReplace', { link = 'DiffDelete' })
-  set_default_hl('MiniStatuslineModeCommand', { link = 'DiffText' })
-  set_default_hl('MiniStatuslineModeOther',   { link = 'IncSearch' })
-
-  set_default_hl('MiniStatuslineDevinfo',  { link = 'StatusLine' })
-  set_default_hl('MiniStatuslineFilename', { link = 'StatusLineNC' })
-  set_default_hl('MiniStatuslineFileinfo', { link = 'StatusLine' })
-  set_default_hl('MiniStatuslineInactive', { link = 'StatusLineNC' })
 end
 
 H.is_disabled = function() return vim.g.ministatusline_disable == true or vim.b.ministatusline_disable == true end
@@ -563,23 +513,23 @@ local CTRL_V = vim.api.nvim_replace_termcodes('<C-V>', true, true, true)
 
 --stylua: ignore
 H.modes = setmetatable({
-  ['n']    = { long = 'Normal',   short = 'N',   hl = 'MiniStatuslineModeNormal' },
-  ['v']    = { long = 'Visual',   short = 'V',   hl = 'MiniStatuslineModeVisual' },
-  ['V']    = { long = 'V-Line',   short = 'V-L', hl = 'MiniStatuslineModeVisual' },
-  [CTRL_V] = { long = 'V-Block',  short = 'V-B', hl = 'MiniStatuslineModeVisual' },
-  ['s']    = { long = 'Select',   short = 'S',   hl = 'MiniStatuslineModeVisual' },
-  ['S']    = { long = 'S-Line',   short = 'S-L', hl = 'MiniStatuslineModeVisual' },
-  [CTRL_S] = { long = 'S-Block',  short = 'S-B', hl = 'MiniStatuslineModeVisual' },
-  ['i']    = { long = 'Insert',   short = 'I',   hl = 'MiniStatuslineModeInsert' },
-  ['R']    = { long = 'Replace',  short = 'R',   hl = 'MiniStatuslineModeReplace' },
-  ['c']    = { long = 'Command',  short = 'C',   hl = 'MiniStatuslineModeCommand' },
-  ['r']    = { long = 'Prompt',   short = 'P',   hl = 'MiniStatuslineModeOther' },
-  ['!']    = { long = 'Shell',    short = 'Sh',  hl = 'MiniStatuslineModeOther' },
-  ['t']    = { long = 'Terminal', short = 'T',   hl = 'MiniStatuslineModeOther' },
+  ['n']    = { long = 'NOR', short = 'N',   hl = 'StatusModeNormal' },
+  ['v']    = { long = 'VIS', short = 'V',   hl = 'StatusModeVisual' },
+  ['V']    = { long = 'V-L', short = 'V-L', hl = 'StatusModeVisual' },
+  [CTRL_V] = { long = 'V-B', short = 'V-B', hl = 'StatusModeVisual' },
+  ['s']    = { long = 'SEL', short = 'S',   hl = 'StatusModeVisual' },
+  ['S']    = { long = 'S-L', short = 'S-L', hl = 'StatusModeVisual' },
+  [CTRL_S] = { long = 'S-B', short = 'S-B', hl = 'StatusModeVisual' },
+  ['i']    = { long = 'INS', short = 'I',   hl = 'StatusModeInsert' },
+  ['R']    = { long = 'REP', short = 'R',   hl = 'StatusModeReplace' },
+  ['c']    = { long = 'CMD', short = 'C',   hl = 'StatusModeCommand' },
+  ['r']    = { long = 'PRO', short = 'P',   hl = 'StatusModePrompt' },
+  ['!']    = { long = 'SHL', short = 'Sh',  hl = 'StatusModeShell' },
+  ['t']    = { long = 'TER', short = 'T',   hl = 'StatusModeTerminal' },
 }, {
   -- By default return 'Unknown' but this shouldn't be needed
   __index = function()
-    return   { long = 'Unknown',  short = 'U',   hl = '%#MiniStatuslineModeOther#' }
+    return   { long = 'UKN',  short = 'U',   hl = '%#StatusModeTerminal#' }
   end,
 })
 
@@ -591,7 +541,6 @@ H.default_content_active = function()
   local git           = MiniStatusline.section_git({ trunc_width = 40 })
   local diff          = MiniStatusline.section_diff({ trunc_width = 75 })
   local diagnostics   = MiniStatusline.section_diagnostics({ trunc_width = 75 })
-  local lsp           = MiniStatusline.section_lsp({ trunc_width = 75 })
   local filename      = MiniStatusline.section_filename({ trunc_width = 140 })
   local fileinfo      = MiniStatusline.section_fileinfo({ trunc_width = 120 })
   local location      = MiniStatusline.section_location({ trunc_width = 75 })
@@ -603,9 +552,9 @@ H.default_content_active = function()
   -- sections, etc.)
   return MiniStatusline.combine_groups({
     { hl = mode_hl,                  strings = { mode } },
-    { hl = 'MiniStatuslineDevinfo',  strings = { git, diff, diagnostics, lsp } },
-    '%<', -- Mark general truncate point
     { hl = 'MiniStatuslineFilename', strings = { filename } },
+    '%<', -- Mark general truncate point
+    { hl = 'MiniStatuslineDevinfo',  strings = { git, diff, diagnostics } },
     '%=', -- End left alignment
     { hl = 'MiniStatuslineFileinfo', strings = { fileinfo } },
     { hl = mode_hl,                  strings = { search, location } },
