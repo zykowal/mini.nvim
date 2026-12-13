@@ -381,7 +381,7 @@ M.setup = function()
   H.create_default_hl()
   H.create_autocommands()
   vim.o.laststatus = 3
-  vim.o.statusline = '%!v:lua.require(\"core.statusline\").build()'
+  vim.o.statusline = '%!v:lua.require(\"mini.lightline\").build()'
 end
 
 return M
